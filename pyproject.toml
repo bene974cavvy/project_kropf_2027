@@ -8,9 +8,12 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "matplotlib>=3.11.2",
     "neuralforecast>=3.4.0",
     "numpy>=2.5.5",
     "pandas>=3.1.1",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
 ]
 
 [project.scripts]
