@@ -8,3 +8,8 @@ wheels/
 
 # Virtual environments
 .venv
+
+lightning_logs/
+
+data/raw/
+data/processed/

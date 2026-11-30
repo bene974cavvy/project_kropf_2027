@@ -1,7 +1,7 @@
 [project]
 name = "project-kropf-2027"
 version = "0.1.0"
-description = "Add your description here"
+description = "stündliche Energie-, Wasser- und PV-Prognose für die Metallverarbeitung (2024-2027)"
 readme = "README.md"
 authors = [
     { name = "bene974cavvy", email = "absentsky7@gmail.com" }
