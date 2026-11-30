@@ -23,8 +23,3 @@ project-kropf-2027 = "project_kropf_2027:main"
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
-
-[tool.uv.workspace]
-members = [
-    "src/project_kropf_2027",
-]
