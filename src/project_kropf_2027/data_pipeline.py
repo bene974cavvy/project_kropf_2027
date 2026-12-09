@@ -6,6 +6,14 @@ import pandas as pd
 
 TARGETS = ["strom_kwh", "wasser_m3", "pv_kwh"]
 
+# Zeitraster der Rohdaten: ein Wert je Viertelstunde (ds = Beginn des Intervalls)
+FREQ = "15min"
+STEP = pd.Timedelta(FREQ)
+STEPS_PER_HOUR = int(pd.Timedelta(hours=1) / STEP)   # 4
+STEPS_PER_DAY = 24 * STEPS_PER_HOUR                  # 96
+
+DEFAULT_CSV_NAME = "SYNTHETISCH_metallverarbeitung_15min_2024_2027.csv"
+
 BASE_FUTR_EXOG = [
     "feiertag_by",
     "betriebsferien",
@@ -53,10 +61,11 @@ def acquire_raw_data(csv_path: str | Path) -> pd.DataFrame:
     if df["ds"].duplicated().any():
         raise ValueError("Doppelte Zeitstempel in 'ds' gefunden.")
 
-    expected_steps = int((df["ds"].iloc[-1] - df["ds"].iloc[0]) / pd.Timedelta(hours=1)) + 1
+    expected_steps = int((df["ds"].iloc[-1] - df["ds"].iloc[0]) / STEP) + 1
     if len(df) != expected_steps:
         raise ValueError(
-            f"Zeitreihe nicht lückenlos stündlich: {len(df)} Zeilen vs. {expected_steps} erwartete Stunden."
+            f"Zeitreihe nicht lückenlos im {FREQ}-Raster: {len(df)} Zeilen vs. "
+            f"{expected_steps} erwartete Zeitschritte. Ist das die richtige CSV ({DEFAULT_CSV_NAME})?"
         )
 
     # 2. Phasen- und Plausibilitätsprüfung
@@ -79,7 +88,7 @@ def engineer_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str], list[s
     lokal = out["zeit_lokal_dt"]
 
     # Lokale Zeitmerkmale (für Schichten & Sonnenstand entscheidend)
-    stunde_lokal = lokal.dt.hour
+    stunde_lokal = lokal.dt.hour + lokal.dt.minute / 60.0   # Tageszeit in Stunden, z. B. 9.25
     wochentag = lokal.dt.dayofweek
     tag_im_jahr = lokal.dt.dayofyear
 
@@ -105,11 +114,11 @@ def engineer_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str], list[s
         "jahr_cos",
     ]
 
-    # Historische Sensordaten bereinigen (kleine Sensorlücken linear schließen)
+    # Historische Sensordaten bereinigen (Sensorlücken bis 3 Stunden linear schließen)
     hist_mask = out["phase"] == "historisch"
     out.loc[hist_mask, BASE_HIST_EXOG] = (
         out.loc[hist_mask, BASE_HIST_EXOG]
-        .interpolate(method="linear", limit=3)
+        .interpolate(method="linear", limit=3 * STEPS_PER_HOUR)
         .bfill()
         .ffill()
     )
@@ -173,7 +182,7 @@ def build_neuralforecast_tables(
 
 
 def prepare_dataset(
-    csv_path: str | Path = "SYNTHETISCH_metallverarbeitung_stunden_2024_2027.csv",
+    csv_path: str | Path = DEFAULT_CSV_NAME,
     cache_dir: str | Path | None = None,
 ) -> Dataset:
     """Komplette Pipeline: Laden -> Validieren -> Features -> Long-Format (+ optionales Parquet-Caching)."""

@@ -1,7 +1,7 @@
 [project]
 name = "project-kropf-2027"
 version = "0.1.0"
-description = "stündliche Energie-, Wasser- und PV-Prognose für die Metallverarbeitung (2024-2027)"
+description = "Energie-, Wasser- und PV-Prognose im 15-Minuten-Raster für die Metallverarbeitung (2024-2027)"
 readme = "README.md"
 authors = [
     { name = "bene974cavvy", email = "absentsky7@gmail.com" }
@@ -13,6 +13,7 @@ dependencies = [
     "neuralforecast>=3.4.0",
     "numpy>=2.5.5",
     "pandas>=3.1.1",
+    "pyarrow>=26.0.1",
     "torch>=2.15.0",
     "utilsforecast>=0.2.17",
 ]

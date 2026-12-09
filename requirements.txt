@@ -1,0 +1,25 @@
+# Abhängigkeiten für project-kropf-2027 (Python 3.14)
+#
+# Installation im Projektordner:
+#   uv venv --python 3.14
+#   uv pip install -r requirements.txt
+#
+# Versionen wie in uv.lock. Wenn du uv.lock nutzt, macht `uv sync` dasselbe.
+# Bei Änderungen an pyproject.toml bitte diese Datei mit anpassen.
+
+holidays==0.109
+matplotlib==3.11.2
+neuralforecast==3.4.0
+numpy==2.5.5
+pandas==3.1.1
+pyarrow==26.0.1        # Parquet-Dateien in data/processed/ und outputs/
+torch==2.15.0
+utilsforecast==0.2.17
+
+# Typ-Stubs für die IDE (dev-Gruppe in pyproject.toml)
+pandas-stubs==3.1.2.261202
+scipy-stubs==1.18.1.1
+
+# Das Projekt selbst (src/project_kropf_2027), damit
+# `python -m project_kropf_2027.main` ohne weitere Pfadangaben läuft
+-e .

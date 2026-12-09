@@ -10,7 +10,8 @@ Plausibilitätsprüfung für Daten und Prognose.
    mit dem gleichen Monat des Vorjahres und markiert starke Abweichungen.
 
 Verglichen wird der Stundenmittelwert, damit angebrochene Monate (z. B. der
-Prognosestart Ende November) fair mit vollen Vorjahresmonaten verglichen werden.
+Prognosestart im Dezember) fair mit vollen Vorjahresmonaten verglichen werden.
+Die Historie liegt im 15-Minuten-Raster vor; ihr Mittel wird auf eine Stunde hochgerechnet.
 """
 
 import sys
@@ -18,10 +19,15 @@ from pathlib import Path
 
 import pandas as pd
 
-from project_kropf_2027.data_pipeline import TARGETS, prepare_dataset
+from project_kropf_2027.data_pipeline import (
+    DEFAULT_CSV_NAME,
+    STEPS_PER_HOUR,
+    TARGETS,
+    prepare_dataset,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-RAW_CSV_PATH = PROJECT_ROOT / "data" / "raw" / "SYNTHETISCH_metallverarbeitung_stunden_2024_2027.csv"
+RAW_CSV_PATH = PROJECT_ROOT / "data" / "raw" / DEFAULT_CSV_NAME
 MONTHLY_FORECAST_PATH = PROJECT_ROOT / "outputs" / "forecast_bis_juli_2027_monatssummen.csv"
 
 MAX_ABWEICHUNG = 0.25  # ab 25 % Abweichung zum Vorjahresmonat wird gewarnt
@@ -53,6 +59,8 @@ def compare_with_previous_year(y_df: pd.DataFrame, monthly_path: Path) -> pd.Dat
         .mean()
         .rename(columns={"y": "vorjahr_mittel_h"})
     )
+    # Mittel je Viertelstunde -> Mittel je Stunde (wie in der Monatsprognose)
+    ist["vorjahr_mittel_h"] *= STEPS_PER_HOUR
 
     forecast["monat"] = pd.PeriodIndex(forecast["monat"], freq="M")
     forecast["vorjahr"] = forecast["monat"] - 12

@@ -12,21 +12,28 @@ from neuralforecast.models import NBEATS, NBEATSx, NHITS
 from utilsforecast.evaluation import evaluate
 from utilsforecast.plotting import plot_series
 from utilsforecast.losses import mae, rmse, smape
-from project_kropf_2027.data_pipeline import prepare_dataset, Dataset
+from project_kropf_2027.data_pipeline import (
+    DEFAULT_CSV_NAME,
+    FREQ,
+    STEPS_PER_DAY,
+    STEPS_PER_HOUR,
+    Dataset,
+    prepare_dataset,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-RAW_CSV_PATH = PROJECT_ROOT / "data" / "raw" / "SYNTHETISCH_metallverarbeitung_stunden_2024_2027.csv"
+RAW_CSV_PATH = PROJECT_ROOT / "data" / "raw" / DEFAULT_CSV_NAME
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
 
-# Prognose-, Backtesting- und Rollout-Parameter (Stundenbasis)
-HORIZON = 168                                     # 7 Tage = 168 Stunden
-INPUT_SIZE = 336                                  # 14 Tage = 336 Stunden (2 Wochenzyklen)
-STEP_SIZE = 168                                   # Nicht-überlappende 7-Tage-Testfenster
-N_WINDOWS = 4                                     # 4 Wochen Backtesting (672 Stunden)
+# Prognose-, Backtesting- und Rollout-Parameter (15-Minuten-Raster, Angaben in Zeitschritten)
+HORIZON = 7 * STEPS_PER_DAY                       # 7 Tage = 672 Viertelstunden
+INPUT_SIZE = 14 * STEPS_PER_DAY                   # 14 Tage = 1344 Viertelstunden (2 Wochenzyklen)
+STEP_SIZE = HORIZON                               # Nicht-überlappende 7-Tage-Testfenster
+N_WINDOWS = 4                                     # 4 Wochen Backtesting
 MAX_STEPS = 500
 SEED = 42
-ROLLOUT_END = pd.Timestamp("2027-07-31 23:00:00") # Zielhorizont: Ende Juli 2027
+ROLLOUT_END = pd.Timestamp("2027-07-31 23:45:00") # Zielhorizont: Ende Juli 2027
 
 def build_models(dataset: Dataset) -> list:
     """Initialisiert NBEATS, NBEATSx und geglättetes NHITS mit MAE-Loss"""
@@ -49,7 +56,9 @@ def build_models(dataset: Dataset) -> list:
         NHITS(
             futr_exog_list=dataset.futr_exog_cols,
             hist_exog_list=dataset.hist_exog_cols,
-            n_freq_downsample=[24, 12, 2],
+            # Gleiche zeitliche Auflösung wie im Stundenmodell: Tag, halber Tag, 2 Stunden
+            n_freq_downsample=[24 * STEPS_PER_HOUR, 12 * STEPS_PER_HOUR, 2 * STEPS_PER_HOUR],
+            n_pool_kernel_size=[2 * STEPS_PER_HOUR, 2 * STEPS_PER_HOUR, STEPS_PER_HOUR],
             **common_kwargs,
         ),
     ]
@@ -131,7 +140,7 @@ def build_future_hist_exog_proxy(dataset: Dataset) -> pd.DataFrame:
     for frame in (hist_base, futr_base):
         frame["_month"] = frame["ds"].dt.month
         frame["_dekade"] = (frame["ds"].dt.day - 1) // 10
-        frame["_hour"] = frame["ds"].dt.hour
+        frame["_tageszeit"] = frame["ds"].dt.hour * 60 + frame["ds"].dt.minute   # Minute des Tages
 
     # 1. Betriebsauslastung über Schicht- und Kalenderstatus schätzen
     ops_cols = [c for c in dataset.hist_exog_cols if c == "auslastung"]
@@ -139,14 +148,14 @@ def build_future_hist_exog_proxy(dataset: Dataset) -> pd.DataFrame:
         ops_keys = [
             c for c in ["produktionsstunde", "ist_wochenende"]
             if c in dataset.futr_exog_cols
-        ] + ["_hour"]
+        ] + ["_tageszeit"]
         ops_profile = hist_base.groupby(ops_keys, as_index=False)[ops_cols].median()
         futr_base = futr_base.merge(ops_profile, on=ops_keys, how="left")
 
     # 2. Wetter- und Strahlungsmerkmale über 10-Tages-Dekaden & Stunde (Klimatologie)
     weather_cols = [c for c in dataset.hist_exog_cols if c not in ops_cols]
     if weather_cols:
-        clim_keys = ["_month", "_dekade", "_hour"]
+        clim_keys = ["_month", "_dekade", "_tageszeit"]
         clim_profile = hist_base.groupby(clim_keys, as_index=False)[weather_cols].mean()
         futr_base = futr_base.merge(clim_profile, on=clim_keys, how="left")
 
@@ -159,7 +168,7 @@ def build_future_hist_exog_proxy(dataset: Dataset) -> pd.DataFrame:
 
 def run_backtesting(dataset: Dataset) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Führt Rolling-Window-Cross-Validation auf den historischen Daten durch"""
-    nf_cv = NeuralForecast(models=build_models(dataset), freq="h")
+    nf_cv = NeuralForecast(models=build_models(dataset), freq=FREQ)
     cv_df = nf_cv.cross_validation(
         df=dataset.y_df,
         n_windows=N_WINDOWS,
@@ -175,7 +184,7 @@ def run_backtesting(dataset: Dataset) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 def train_final_models(dataset: Dataset) -> tuple[NeuralForecast, list[str]]:
     """Trainiert alle Modelle auf 100 % der historischen Daten"""
-    nf = NeuralForecast(models=build_models(dataset), freq="h")
+    nf = NeuralForecast(models=build_models(dataset), freq=FREQ)
     nf.fit(df=dataset.y_df)
     model_names = [repr(m) for m in nf.models]
     return nf, model_names
@@ -188,7 +197,7 @@ def rollout_forecast_until(
     target_end: pd.Timestamp = ROLLOUT_END,
 ) -> pd.DataFrame:
     """
-    Rollt die 168h-Prognose wochenweise rekursiv bis `target_end` (Ende Juli 2027) aus
+    Rollt die 7-Tage-Prognose wochenweise rekursiv bis `target_end` (Ende Juli 2027) aus
     """
     futr_enriched = build_future_hist_exog_proxy(dataset)
     max_available_ds = futr_enriched["ds"].max()
@@ -258,22 +267,32 @@ def rollout_forecast_until(
 
 
 def summarize_monthly_rollout(rollout_df: pd.DataFrame) -> pd.DataFrame:
-    """Erstellt eine monatliche Summen- und Mittelwert-Auswertung bis Juli 2027"""
+    """Erstellt eine monatliche Summen- und Mittelwert-Auswertung bis Juli 2027.
+
+    Die Viertelstundenwerte werden vorher zu Stundensummen addiert, damit
+    `stunden`, `mittelwert_h` und `maximum_h` weiterhin pro Stunde gelten.
+    """
+    keys = ["monat", "unique_id", "best_model"]
     df = rollout_df.copy()
     df["monat"] = df["ds"].dt.to_period("M").astype(str)
+    df["stunde"] = df["ds"].dt.floor("h")
 
-    summary = (
-        df.groupby(["monat", "unique_id", "best_model"], as_index=False)
-        .agg(
-            stunden=("best_forecast", "count"),
-            summe_best=("best_forecast", "sum"),
-            mittelwert_h=("best_forecast", "mean"),
-            maximum_h=("best_forecast", "max"),
-        )
+    stuendlich = df.groupby([*keys, "stunde"], as_index=False)["best_forecast"].sum()
+    maximum = stuendlich.groupby(keys, as_index=False).agg(maximum_h=("best_forecast", "max"))
+
+    summary = df.groupby(keys, as_index=False).agg(
+        werte=("best_forecast", "count"),
+        summe_best=("best_forecast", "sum"),
+    )
+    summary["stunden"] = summary.pop("werte") / STEPS_PER_HOUR
+    summary["mittelwert_h"] = summary["summe_best"] / summary["stunden"]
+
+    return (
+        summary.merge(maximum, on=keys)
+        [[*keys, "stunden", "summe_best", "mittelwert_h", "maximum_h"]]
         .sort_values(["monat", "unique_id"])
         .reset_index(drop=True)
     )
-    return summary
 
 def save_short_horizon_plot(
     y_df: pd.DataFrame,
@@ -369,7 +388,10 @@ def main() -> None:
         f"futr_exog: {len(dataset.futr_exog_cols)} | hist_exog: {len(dataset.hist_exog_cols)}"
     )
 
-    print(f"2/5 Starte Rolling-Window-Cross-Validation ({N_WINDOWS} Fenster à {HORIZON}h) ...")
+    print(
+        f"2/5 Starte Rolling-Window-Cross-Validation "
+        f"({N_WINDOWS} Fenster à {HORIZON} Schritte = {HORIZON // STEPS_PER_DAY} Tage) ..."
+    )
     cv_df, metrics_df = run_backtesting(dataset)
     cv_df.to_parquet(OUTPUT_DIR / "cv_predictions.parquet", index=False)
     metrics_df.to_csv(OUTPUT_DIR / "cv_metrics.csv", index=False)
