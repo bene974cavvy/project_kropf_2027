@@ -9,6 +9,17 @@ wheels/
 # Virtual environments
 .venv
 
+# Tool-Caches
+.ruff_cache/
+.ipynb_checkpoints/
+cache/
+
+# Persönliche IDE-Einstellungen (PyCharm)
+.idea/workspace.xml
+
+# Übungsnotebooks, die nicht zum Projekt gehören
+iris.ipynb
+
 lightning_logs/
 
 data/raw/
