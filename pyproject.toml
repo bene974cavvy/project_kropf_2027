@@ -8,12 +8,16 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "asyncua>=2.2.0",
     "holidays>=0.109",
     "matplotlib>=3.11.2",
     "neuralforecast>=3.4.0",
     "numpy>=2.5.5",
     "pandas>=3.1.1",
+    "paho-mqtt>=2.2.0",
     "pyarrow>=26.0.1",
+    "pyodbc>=5.5.0",
+    "sqlalchemy>=2.1.9",
     "torch>=2.15.0",
     "utilsforecast>=0.2.17",
 ]

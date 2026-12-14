@@ -1,4 +1,6 @@
-﻿from dataclasses import dataclass
+﻿import json
+import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -12,9 +14,11 @@ STEP = pd.Timedelta(FREQ)
 STEPS_PER_HOUR = int(pd.Timedelta(hours=1) / STEP)   # 4
 STEPS_PER_DAY = 24 * STEPS_PER_HOUR                  # 96
 
-DEFAULT_CSV_NAME = "SYNTHETISCH_metallverarbeitung_15min_2024_2027.csv"
+# Rohdaten in data/raw/. Mit der Umgebungsvariable KROPF_CSV lässt sich eine andere Datei wählen,
+# z. B. KROPF_CSV=zenon_messwerte_15min.csv für die echten Messwerte aus sql_import.py
+DEFAULT_CSV_NAME = os.environ.get("KROPF_CSV", "synthetical_metallverarbeitung_15min_2024_2027.csv")
 
-BASE_FUTR_EXOG = [
+BASE_FUTR_EXOG = [  # • futr_exog ("future exogenous") sind Zusatzinfos, die man schon im Voraus kennt: Feiertage, Ferien, Schichtplan, Wochentag
     "feiertag_by",
     "betriebsferien",
     "produktionsstunde",
@@ -22,30 +26,48 @@ BASE_FUTR_EXOG = [
     "wochentag",
 ]
 
-BASE_HIST_EXOG = [
+BASE_HIST_EXOG = [  # • hist_exog ("historical exogenous") sind Zusatzinfos, die man nur für die Vergangenheit kennt: gemessene Auslastung und Wetter
     "auslastung",
     "temperatur_c",
     "bewoelkung_anteil",
     "globalstrahlung_wm2",
 ]
 
+def ziele_fuer(csv_path: str | Path) -> list[str]:
+    """Zielgrößen einer Rohdaten-CSV.
+
+    sql_import.py legt neben die CSV eine gleichnamige .json-Datei mit den Zielgrößen
+    (z. B. Strom je Pumpe, Strom gesamt, Wasser). Fehlt sie, gelten die drei Zielgrößen
+    der synthetischen Daten.
+    """
+    begleit = Path(csv_path).with_suffix(".json")
+    if begleit.exists():
+        ziele = json.loads(begleit.read_text(encoding="utf-8")).get("ziele")
+        if ziele:
+            return list(ziele)
+    return list(TARGETS)
+
+
 @dataclass(frozen=True)
 class Dataset:
-    y_df: pd.DataFrame
-    futr_df: pd.DataFrame
-    futr_exog_cols: list[str]
-    hist_exog_cols: list[str]
+    y_df: pd.DataFrame  # Vergangenheit: echte Werte + alle Zusatzinfos
+    futr_df: pd.DataFrame # Zukunft: nur die vorab bekannten Zusatzinfos
+    futr_exog_cols: list[str]   # Namen der futr_exog-Spalten
+    hist_exog_cols: list[str]   # Namen der hist_exog-Spalten
+    targets: tuple[str, ...] = tuple(TARGETS)   # Zielgrößen (unique_id im Long-Format)
 
 
-def acquire_raw_data(csv_path: str | Path) -> pd.DataFrame:
+def acquire_raw_data(csv_path: str | Path, targets: list[str] | None = None) -> pd.DataFrame:
     """ Lädt die raw daten, normalisiert time zones und prüft die Datenintegrität"""
+    targets = list(targets or TARGETS)
     path = Path(csv_path)
     if not path.exists():
         raise FileNotFoundError(f"Datensatz nicht gefunden: {path.resolve()}")
 
     df = pd.read_csv(path)
 
-    required_cols = {"ds", "phase", *TARGETS, *BASE_FUTR_EXOG, *BASE_HIST_EXOG}
+    # hist_exog-Spalten sind optional: ohne Messung (z. B. kein Wetter) fehlen sie im Modell
+    required_cols = {"ds", "phase", *targets, *BASE_FUTR_EXOG}
     missing = required_cols - set(df.columns)
     if missing:
         raise ValueError(f"Fehlende required spalten in CSV: {sorted(missing)}")
@@ -73,16 +95,16 @@ def acquire_raw_data(csv_path: str | Path) -> pd.DataFrame:
     if not hist_mask.any():
         raise ValueError("Keine Zeilen mit phase == 'historisch' vorhanden.")
 
-    if df.loc[hist_mask, TARGETS].isna().any().any():
+    if df.loc[hist_mask, targets].isna().any().any():
         raise ValueError("Fehlende Werte (NaN) in historischen Zielgrößen entdeckt.")
 
-    if (df.loc[hist_mask, ["strom_kwh", "wasser_m3", "pv_kwh"]] < 0).any().any():
-        raise ValueError("Negative Verbrauchswerte oder PV-Erzeugung in Historie entdeckt.")
+    if (df.loc[hist_mask, targets] < 0).any().any():
+        raise ValueError("Negative Werte in den Zielgrößen der Historie entdeckt.")
 
     return df
 
 
-def engineer_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str], list[str]]:
+def engineer_features(df: pd.DataFrame, targets: list[str] | None = None) -> tuple[pd.DataFrame, list[str], list[str]]:
     """Erzeugt Kalender- und Zyklusfeatures und bereinigt die historischen Sensordaten."""
     out = df.copy()
     lokal = out["zeit_lokal_dt"]
@@ -115,18 +137,21 @@ def engineer_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str], list[s
     ]
 
     # Historische Sensordaten bereinigen (Sensorlücken bis 3 Stunden linear schließen)
+    # Nur hist_exog-Spalten verwenden, die in der Historie Werte haben
     hist_mask = out["phase"] == "historisch"
-    out.loc[hist_mask, BASE_HIST_EXOG] = (
-        out.loc[hist_mask, BASE_HIST_EXOG]
-        .interpolate(method="linear", limit=3 * STEPS_PER_HOUR)
-        .bfill()
-        .ffill()
-    )
-
-    hist_exog_cols = list(BASE_HIST_EXOG)
+    hist_exog_cols = [
+        c for c in BASE_HIST_EXOG if c in out.columns and out.loc[hist_mask, c].notna().any()
+    ]
+    if hist_exog_cols:
+        out.loc[hist_mask, hist_exog_cols] = (
+            out.loc[hist_mask, hist_exog_cols]
+            .interpolate(method="linear", limit=3 * STEPS_PER_HOUR)
+            .bfill()
+            .ffill()
+        )
 
     # Konsistente Float32-Typen für PyTorch / NeuralForecast
-    for col in [*TARGETS, *futr_exog_cols, *hist_exog_cols]:
+    for col in [*(targets or TARGETS), *futr_exog_cols, *hist_exog_cols]:
         out[col] = out[col].astype("float32")
 
     return out, futr_exog_cols, hist_exog_cols
@@ -178,6 +203,7 @@ def build_neuralforecast_tables(
         futr_df=futr_df,
         futr_exog_cols=futr_exog_cols,
         hist_exog_cols=hist_exog_cols,
+        targets=tuple(targets),
     )
 
 
@@ -186,9 +212,10 @@ def prepare_dataset(
     cache_dir: str | Path | None = None,
 ) -> Dataset:
     """Komplette Pipeline: Laden -> Validieren -> Features -> Long-Format (+ optionales Parquet-Caching)."""
-    raw_df = acquire_raw_data(csv_path)
-    feat_df, futr_cols, hist_cols = engineer_features(raw_df)
-    dataset = build_neuralforecast_tables(feat_df, futr_cols, hist_cols)
+    targets = ziele_fuer(csv_path)
+    raw_df = acquire_raw_data(csv_path, targets)
+    feat_df, futr_cols, hist_cols = engineer_features(raw_df, targets)
+    dataset = build_neuralforecast_tables(feat_df, futr_cols, hist_cols, targets)
 
     if cache_dir is not None:
         out_dir = Path(cache_dir)

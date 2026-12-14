@@ -1,0 +1,45 @@
+# Vorlage für die Datenbankverbindung.
+# Kopieren nach config/datenbank.toml (wird nicht eingecheckt) und anpassen.
+# Ein Passwort gehört nie in diese Datei: bei SQL-Login die Umgebungsvariable
+# KROPF_DB_PASSWORT setzen. Mit Windows-Anmeldung braucht es keins.
+
+[verbindung]
+server = 'localhost\SQLEXPRESS'          # Rechnername\Instanz oder IP,Port (z. B. 192.168.1.10,1433)
+datenbank = "zenondata"
+treiber = "ODBC Driver 17 for SQL Server"
+windows_anmeldung = true                 # false = SQL-Login mit benutzer + KROPF_DB_PASSWORT
+benutzer = ""
+zertifikat_vertrauen = true              # selbstsigniertes Zertifikat oder Server per IP
+
+[abfrage]
+sql_datei = "sql/messwerte.sql"          # liefert zeit_utc, variable, wert
+start = "2024-01-01 00:00"               # Ortszeit, frühester Messwert für das Training
+ende = "2027-12-31 23:45"                # Ortszeit, bis hierhin werden Kalenderzeilen erzeugt
+luecke_max_min = 60                      # kürzere Lücken werden linear geschlossen
+ausgabe = "zenon_messwerte_15min.csv"    # landet in data/raw/
+
+# Welche zenon-Variable füllt welche Spalte? Die Spaltennamen links sind frei
+# wählbar (Kleinbuchstaben, Ziffern, _). Spalten namens auslastung, temperatur_c,
+# bewoelkung_anteil oder globalstrahlung_wm2 gehen als gemessene Einflussgrößen ins
+# Modell, alle anderen sind Zielgrößen, die vorhergesagt werden.
+# Die zenon-Namen rechts sind Platzhalter: so heißen die Variablen in zenon, nachdem
+# sie über den OPC-UA-Treiber von der Shelly-Brücke importiert wurden. In zenon
+# nachsehen und anpassen.
+#
+# aggregation:
+#   zaehler   Zählerstand (z. B. Energie_kWh der Brücke) -> Verbrauch je Viertelstunde
+#   summe     Werte je Viertelstunde addieren
+#   leistung  Leistung in kW bzw. Durchfluss in m³/h -> Menge je Viertelstunde
+#   mittel    Mittelwert je Viertelstunde (Auslastung, Temperatur ...)
+#   letzter   letzter Wert je Viertelstunde
+# zeitstempel (optional): "beginn" (Standard) oder "ende", falls zenon einen
+#   Wert mit dem Ende seines Zeitraums stempelt (z. B. aggregierte Archive)
+
+[variablen]
+strom_brunnenpumpe_kwh = { zenon = "Brunnen.Brunnenpumpe.Energie_kWh", aggregation = "zaehler" }
+strom_zisternenpumpe_kwh = { zenon = "Brunnen.Zisternenpumpe.Energie_kWh", aggregation = "zaehler" }
+wasser_m3 = { zenon = "Brunnen.Messwerte.Wasserzaehler_m3", aggregation = "zaehler" }
+
+# Summen mehrerer Zielgrößen, die als eigene Zielgröße vorhergesagt werden
+[summen]
+strom_gesamt_kwh = ["strom_brunnenpumpe_kwh", "strom_zisternenpumpe_kwh"]

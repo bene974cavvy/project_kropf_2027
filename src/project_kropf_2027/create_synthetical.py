@@ -24,8 +24,8 @@ Spalten:
 ds ist UTC, damit es beim Zeitumstellen keine doppelten Zeitstempel gibt.
 
 Benötigt: pandas, numpy, holidays
-Aufruf:   uv run python src/project_kropf_2027/erzeuge_synthetische_daten.py
-          uv run python src/project_kropf_2027/erzeuge_synthetische_daten.py --stichtag "2026-12-09 10:30"
+Aufruf:   uv run python src/project_kropf_2027/create_synthetical.py
+          uv run python src/project_kropf_2027/create_synthetical.py --stichtag "2026-12-09 10:30"
 Schreibt nach data/raw/ im Projektordner.
 """
 
@@ -42,10 +42,9 @@ TZ = "Europe/Berlin"
 PV_KWP = 1800                               # angenommene PV-Leistung der Halle
 PV_PR = 0.82                                # Performance Ratio
 FREQ = "15min"
-DT_H = pd.Timedelta(FREQ) / pd.Timedelta(hours=1)   # Intervalllänge in Stunden (0,25)
+DT_H = pd.Timedelta(FREQ) / pd.Timedelta(hours=1)   # Intervalllänge in h (0,25)
 OUT_DIR = Path(__file__).resolve().parents[2] / "data" / "raw"
-OUT_NAME = "SYNTHETISCH_metallverarbeitung_15min_2024_2027.csv"
-
+OUT_NAME = "synthetical_metallverarbeitung_15min_2024_2027.csv"
 
 def letzte_volle_viertelstunde() -> pd.Timestamp:
     """Beginn der letzten abgeschlossenen Viertelstunde in Ortszeit (ohne Zeitzone)."""
@@ -69,10 +68,10 @@ def betriebsferien(d: pd.Timestamp) -> bool:
     """Weihnachtsschließung (24.12. bis 01.01.) und zwei Wochen Sommerschließung
     ab dem ersten Montag im August."""
     if (d.month == 12 and d.day >= 24) or (d.month == 1 and d.day == 1):
-        return True
-    start = pd.Timestamp(d.year, 8, 1)
-    start += pd.Timedelta(days=(7 - start.weekday()) % 7)
-    return start <= d < start + pd.Timedelta(days=14)
+        return True # Weihnachten bis Neujahr
+    start = pd.Timestamp(d.year, 8, 1) # 1. August
+    start += pd.Timedelta(days=(7 - start.weekday()) % 7) # ersten Montag suchen
+    return start <= d < start + pd.Timedelta(days=14) # 2 Wochen ab sofort
 
 
 def erzeuge(stichtag: pd.Timestamp) -> pd.DataFrame:

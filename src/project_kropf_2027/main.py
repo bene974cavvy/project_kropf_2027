@@ -326,14 +326,16 @@ def save_rollout_plot(
     output_path: Path,
 ) -> None:
     """Visualisiert den Verlauf (Tagessummen): 3 Monate Historie vor dem Prognosestart + kompletter Rollout"""
-    targets = ["strom_kwh", "wasser_m3", "pv_kwh"]
-    forecast_start = rollout_df["ds"].min()
-    history_start = (forecast_start - pd.DateOffset(months=3)).floor("D")
     titles = {
         "strom_kwh": "Stromverbrauch (Tagessumme in kWh)",
         "wasser_m3": "Wasserbedarf (Tagessumme in m³)",
         "pv_kwh": "PV-Erzeugung (Tagessumme in kWh)",
     }
+    # Bekannte Zielgrößen in fester Reihenfolge, weitere (z. B. Pumpen) alphabetisch dahinter
+    vorhanden = set(rollout_df["unique_id"])
+    targets = [t for t in titles if t in vorhanden] + sorted(vorhanden - set(titles))
+    forecast_start = rollout_df["ds"].min()
+    history_start = (forecast_start - pd.DateOffset(months=3)).floor("D")
 
     hist_recent = y_df[y_df["ds"] >= history_start].copy()
     hist_recent["tag"] = hist_recent["ds"].dt.floor("D")
@@ -345,7 +347,8 @@ def save_rollout_plot(
         "best_forecast"
     ].sum()
 
-    fig, axes = plt.subplots(3, 1, figsize=(14, 10), sharex=True)
+    fig, axes = plt.subplots(len(targets), 1, figsize=(14, 3.4 * len(targets)), sharex=True, squeeze=False)
+    axes = axes[:, 0]
     for ax, uid in zip(axes, targets):
         h_sub = hist_daily[hist_daily["unique_id"] == uid]
         f_sub = fc_daily[fc_daily["unique_id"] == uid]
@@ -364,9 +367,9 @@ def save_rollout_plot(
             color="black",
             linestyle="--",
             alpha=0.6,
-            label="Prognosestart" if uid == "strom_kwh" else None,
+            label="Prognosestart" if ax is axes[0] else None,
         )
-        ax.set_title(titles[uid], loc="left", fontsize=11, fontweight="bold")
+        ax.set_title(titles.get(uid, f"{uid} (Tagessumme)"), loc="left", fontsize=11, fontweight="bold")
         ax.grid(True, alpha=0.3)
         ax.legend(loc="upper right")
 

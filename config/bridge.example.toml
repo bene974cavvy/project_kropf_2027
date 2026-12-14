@@ -1,0 +1,46 @@
+# Vorlage für die Shelly-Brücke (src/project_kropf_2027/shelly_bridge.py).
+# Kopieren nach config/bridge.toml (wird nicht eingecheckt) und anpassen.
+# Ein Passwort für den Broker gehört nie in diese Datei: Umgebungsvariable
+# KROPF_MQTT_PASSWORT setzen.
+
+[mqtt]
+host = "localhost"                  # HiveMQ-Broker; bei HiveMQ Cloud die Cluster-Adresse
+port = 1883                         # HiveMQ Cloud: 8883 und tls = true
+tls = false
+benutzer = ""
+client_id = "kropf-bridge"          # Antworten auf Statusabfragen kommen auf <client_id>/rpc
+abfrage_intervall_s = 60            # Gen2-Shellys zusätzlich per RPC abfragen; 0 = aus
+
+[opcua]
+endpunkt = "opc.tcp://127.0.0.1:4840/kropf/"   # nur auf diesem PC erreichbar
+namensraum = "urn:kropf:brunnen"
+
+[bridge]
+zustand_datei = "data/bridge_zustand.json"     # Zählerversätze, relativ zum Projektordner
+
+# Eine [[pumpe]] je Shelly-Kanal. Namen: Buchstaben, Ziffern, _ (werden zu OPC-UA-Knoten).
+# shelly: MQTT-Präfix aus den Shelly-Einstellungen
+#   Gen2 und neuer: Standard ist die Geräte-ID, z. B. shellyplus1pm-a8032ab12345
+#   Gen1: shellies/<geräte-id>, z. B. shellies/shellyplug-s-7BD83C
+[[pumpe]]
+name = "Brunnenpumpe"
+shelly = "shellyplus1pm-a8032ab12345"
+generation = 2
+kanal = 0
+
+[[pumpe]]
+name = "Zisternenpumpe"
+shelly = "shellyplus1pm-a8032ab67890"
+generation = 2
+kanal = 0
+
+# Weitere Werte aus MQTT, z. B. ein Wasserzähler oder ein Füllstand.
+# json: Pfad zur Zahl im JSON, Ebenen mit Punkten getrennt; leer = die Nachricht ist die Zahl
+# faktor: Umrechnung, z. B. 0.001 für Liter -> m³
+# zaehler: true für Zählerstände (Rücksprünge nach einem Neustart werden ausgeglichen)
+[[messwert]]
+name = "Wasserzaehler_m3"
+topic = "brunnen/wasserzaehler"
+json = "total_l"
+faktor = 0.001
+zaehler = true

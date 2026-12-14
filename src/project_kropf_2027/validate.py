@@ -4,7 +4,7 @@
 """
 Plausibilitätsprüfung für Daten und Prognose.
 
-1. Prüft den Rohdatensatz (lückenloses Stundenraster, keine NaN/negativen Werte,
+1. Prüft den Rohdatensatz (lückenloses 15-Minuten-Raster, keine NaN/negativen Werte,
    alle Pflichtspalten) über dieselbe Pipeline wie main.py.
 2. Vergleicht die Monatsprognose (outputs/forecast_bis_juli_2027_monatssummen.csv)
    mit dem gleichen Monat des Vorjahres und markiert starke Abweichungen.
@@ -22,7 +22,6 @@ import pandas as pd
 from project_kropf_2027.data_pipeline import (
     DEFAULT_CSV_NAME,
     STEPS_PER_HOUR,
-    TARGETS,
     prepare_dataset,
 )
 
@@ -91,7 +90,7 @@ def main() -> int:
         return 0
 
     report = compare_with_previous_year(y_df, MONTHLY_FORECAST_PATH)
-    missing = sorted(set(TARGETS) - set(report["unique_id"]))
+    missing = sorted(set(y_df["unique_id"]) - set(report["unique_id"]))
     if missing:
         print(f"\nWarnung: keine Prognose für {', '.join(missing)}")
 

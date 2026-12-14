@@ -8,6 +8,9 @@
       <excludeFolder url="file://$MODULE_DIR$/src/lightning_logs" />
       <excludeFolder url="file://$MODULE_DIR$/data/processed" />
       <excludeFolder url="file://$MODULE_DIR$/lightning_logs" />
+      <excludeFolder url="file://$MODULE_DIR$/.ipynb_checkpoints" />
+      <excludeFolder url="file://$MODULE_DIR$/cache" />
+      <excludeFolder url="file://$MODULE_DIR$/cache/joblib" />
     </content>
     <orderEntry type="jdk" jdkName="~\project_kropf_2027\.venv" jdkType="Python SDK" />
     <orderEntry type="sourceFolder" forTests="false" />

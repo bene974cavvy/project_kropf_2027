@@ -24,3 +24,14 @@ lightning_logs/
 
 data/raw/
 data/processed/
+
+# Zugangsdaten zur Datenbank (Vorlage: config/datenbank.example.toml)
+config/datenbank.toml
+config/bridge.toml
+
+# Zählerstände der Shelly-Brücke
+data/bridge_zustand.json
+
+# Diagnose-Ausgaben von db pruefen / db tabellen (Server- und Login-Angaben)
+pruefen.txt
+tabellen.txt

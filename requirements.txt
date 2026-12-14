@@ -7,12 +7,16 @@
 # Versionen wie in uv.lock. Wenn du uv.lock nutzt, macht `uv sync` dasselbe.
 # Bei Änderungen an pyproject.toml bitte diese Datei mit anpassen.
 
+asyncua==2.2.0         # OPC-UA-Server der Shelly-Brücke (shelly_bridge.py)
 holidays==0.109
 matplotlib==3.11.2
 neuralforecast==3.4.0
 numpy==2.5.5
 pandas==3.1.1
+paho-mqtt==2.2.0       # MQTT-Client der Shelly-Brücke
 pyarrow==26.0.1        # Parquet-Dateien in data/processed/ und outputs/
+pyodbc==5.5.0          # SQL Server über ODBC (db.py, sql_import.py)
+sqlalchemy==2.1.9
 torch==2.15.0
 utilsforecast==0.2.17
 
